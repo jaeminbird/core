@@ -194,14 +194,6 @@ class OnkyoConfigFlow(ConfigFlow, domain=DOMAIN):
         """Handle flow initialized by SSDP discovery."""
         _LOGGER.debug("Config flow start ssdp: %s", discovery_info)
 
-        if udn := discovery_info.ssdp_udn:
-            udn_parts = udn.split(":")
-            if len(udn_parts) == 2:
-                uuid = udn_parts[1]
-                last_uuid_section = uuid.split("-")[-1].upper()
-                await self.async_set_unique_id(last_uuid_section)
-                self._abort_if_unique_id_configured()
-
         if discovery_info.ssdp_location is None:
             _LOGGER.error("SSDP location is None")
             return self.async_abort(reason="unknown")
@@ -211,6 +203,14 @@ class OnkyoConfigFlow(ConfigFlow, domain=DOMAIN):
         if host is None:
             _LOGGER.error("SSDP host is None")
             return self.async_abort(reason="unknown")
+
+        if udn := discovery_info.ssdp_udn:
+            udn_parts = udn.split(":")
+            if len(udn_parts) == 2:
+                uuid = udn_parts[1]
+                last_uuid_section = uuid.split("-")[-1].upper()
+                await self.async_set_unique_id(last_uuid_section)
+                self._abort_if_unique_id_configured(updates={CONF_HOST: host})
 
         try:
             info = await async_interview(host)

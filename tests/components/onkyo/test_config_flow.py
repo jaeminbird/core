@@ -326,6 +326,29 @@ async def test_ssdp_discovery(
     assert result["title"] == RECEIVER_INFO_2.model_name
 
 
+async def test_ssdp_discovery_updates_host(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Test SSDP discovery of a configured receiver updates its host."""
+    await setup_integration(hass, mock_config_entry)
+
+    discovery_info = SsdpServiceInfo(
+        ssdp_location="http://192.168.0.201:8080",
+        upnp={ATTR_UPNP_FRIENDLY_NAME: "Onkyo Receiver"},
+        ssdp_usn="uuid:mock_usn",
+        ssdp_udn=f"uuid:00000000-0000-1000-8000-{RECEIVER_INFO.identifier}",
+        ssdp_st="mock_st",
+    )
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_SSDP}, data=discovery_info
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert mock_config_entry.data[CONF_HOST] == "192.168.0.201"
+
+
 @pytest.mark.parametrize(
     ("ssdp_location", "mock_discovery", "error_reason"),
     [
