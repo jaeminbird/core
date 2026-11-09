@@ -81,3 +81,50 @@ async def test_update_failure_keeps_state(
         for record in caplog.records
         if record.levelno >= logging.WARNING
     )
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        {"json": {"status": 400, "error": "API key is invalid"}},
+        {"text": "<html>502 Bad Gateway</html>"},
+    ],
+)
+async def test_update_api_error_keeps_state(
+    hass: HomeAssistant,
+    requests_mock: requests_mock.Mocker,
+    caplog: pytest.LogCaptureFixture,
+    response: dict,
+) -> None:
+    """Test an error answer from the API keeps the state."""
+    requests_mock.get(URL, json=DATA)
+    assert await async_setup_component(hass, "sensor", CONFIG)
+    await hass.async_block_till_done()
+    state = hass.states.get(ENTITY_ID)
+
+    requests_mock.get(URL, **response)
+    await async_update_entity(hass, ENTITY_ID)
+    await hass.async_block_till_done()
+
+    new_state = hass.states.get(ENTITY_ID)
+    assert new_state.state == state.state
+    assert new_state.attributes == state.attributes
+    assert "Error retrieving data from WorldTidesInfo" in caplog.text
+    assert "Traceback" not in caplog.text
+
+
+async def test_setup_api_error(
+    hass: HomeAssistant,
+    requests_mock: requests_mock.Mocker,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Test the sensor is not added when the API answers with an error."""
+    requests_mock.get(URL, json={"status": 400, "error": "API key is invalid"})
+    assert await async_setup_component(hass, "sensor", CONFIG)
+    await hass.async_block_till_done()
+
+    assert hass.states.get(ENTITY_ID) is None
+    assert (
+        "Error retrieving data from WorldTidesInfo: API key is invalid" in caplog.text
+    )
+    assert "Traceback" not in caplog.text

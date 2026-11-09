@@ -55,11 +55,10 @@ def setup_platform(
 
     tides = WorldTidesInfoSensor(name, lat, lon, key)
     tides.update()
+    if tides.error is not None:
+        return
     if tides.data is None:
         raise PlatformNotReady("Unable to retrieve data from WorldTidesInfo")
-    if tides.data.get("error") == "No location found":
-        _LOGGER.error("Location not available")
-        return
 
     add_entities([tides])
 
@@ -76,6 +75,7 @@ class WorldTidesInfoSensor(SensorEntity):
         self._lon = lon
         self._key = key
         self.data = None
+        self.error: str | None = None
 
     @property
     @override
@@ -128,14 +128,21 @@ class WorldTidesInfoSensor(SensorEntity):
         )
 
         try:
-            self.data = requests.get(resource, timeout=10).json()
-            _LOGGER.debug("Data: %s", self.data)
-            _LOGGER.debug("Tide data queried with start time set to: %s", start)
+            data = requests.get(resource, timeout=10).json()
         except ValueError as err:
             _LOGGER.error("Error retrieving data from WorldTidesInfo: %s", err.args)
-            self.data = None
+            return
         except requests.exceptions.RequestException as err:
             # Not the exception text: it carries the request URL with the API key
             _LOGGER.error(
                 "Error retrieving data from WorldTidesInfo: %s", type(err).__name__
             )
+            return
+        _LOGGER.debug("Data: %s", data)
+        _LOGGER.debug("Tide data queried with start time set to: %s", start)
+        if "extremes" not in data:
+            self.error = data.get("error")
+            _LOGGER.error("Error retrieving data from WorldTidesInfo: %s", self.error)
+            return
+        self.error = None
+        self.data = data
